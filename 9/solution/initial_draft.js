@@ -141,7 +141,7 @@ console.log("Part 1 answer:", totalCost);
 
 
 const QUANTUM_BOARD = [];
-for (let rowIndex = 0; rowIndex < INPUT.length; rowIndex++) {
+for (let rowIndex = 0; rowIndex < BOARD.length; rowIndex++) {
     const boardRow = BOARD[rowIndex];
     const qBoardRow = [];
     QUANTUM_BOARD.push(qBoardRow);
@@ -164,11 +164,142 @@ for (let rowIndex = 0; rowIndex < INPUT.length; rowIndex++) {
     }
 }
 
-const debugSet = null; QUANTUM_BOARD[2][1];
+function getPosStr(rowIndex, colIndex) {
+    return `${rowIndex},${colIndex}`;
+}
 
-// TODO - Still need to derive information from the fact given in Part 2...
+const PATH_MAP = new Map();
+const PATH_SET = new Set();
 
-let iterationAllowance = 10000;
+function mergePaths(rowIndex, colIndex, pathA, pathB) {
+    const mergePos = getPosStr(rowIndex, colIndex);
+    if (
+        mergePos === pathA.startPos && mergePos === pathB.startPos
+        || mergePos === pathA.startPos && mergePos === pathB.endPos
+        || mergePos === pathA.endPos && mergePos === pathB.startPos
+        || mergePos === pathA.endPos && mergePos === pathB.endPos
+    ) {
+        PATH_SET.delete(pathB);
+        for (const posB of pathB.posSet) {
+            pathA.posSet.add(posB);
+            PATH_MAP.set(posB, pathA);
+        }
+        pathB.posSet.clear();
+        if (pathA.startPos === pathB.startPos) {
+            pathA.startPos = pathB.endPos; // Accidentally wrote these assignments as comparisons at first.
+        } else if (pathA.startPos === pathB.endPos) {
+            pathA.startPos = pathB.startPos;
+        } else if (pathA.endPos === pathB.startPos) {
+            pathA.endPos = pathB.endPos;
+        } else if (pathA.endPos === pathB.endPos) {
+            pathA.endPos = pathB.startPos;
+        } else {
+            console.error("Merging two paths which somehow don't overlap at the merge position...");
+            debugger;
+        }
+
+        if (BOARD[rowIndex][colIndex] === ".") positionQueue.push([rowIndex, colIndex]);
+        return true;
+    } else {
+        return false;
+    }
+}
+
+for (let rowIndex = 0; rowIndex < BOARD.length; rowIndex++) {
+    const boardRow = BOARD[rowIndex];
+    for (let colIndex = 0; colIndex < boardRow.length; colIndex++) {
+        const pos = getPosStr(rowIndex, colIndex);
+        const boardChar = boardRow[colIndex];
+        let path = PATH_MAP.get(pos);
+
+        // Note that I'm skipping checks that one-step indices are still in bounds, because based on connectivity rules they should always be.
+        if (!path && boardChar !== "#") {
+            path = { posSet: new Set([pos]), startPos: pos, endPos: pos };
+            PATH_MAP.set(pos, path);
+            PATH_SET.add(path);
+        }
+
+        if (path) {
+            if (CONNECTS_UP.has(boardChar)) {
+                const nPos = getPosStr(rowIndex - 1, colIndex);
+                if (!path.posSet.has(nPos)) {
+                    path.posSet.add(nPos);
+                    if (pos === path.startPos) {
+                        path.startPos = nPos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = nPos;
+                    }
+                    const nPath = PATH_MAP.get(nPos);
+                    if (nPath) {
+                        mergePaths(rowIndex - 1, colIndex, nPath, path);
+                        path = nPath;
+                    } else {
+                        PATH_MAP.set(nPos, path);
+                    }
+                }
+            }
+            if (CONNECTS_DOWN.has(boardChar)) {
+                const sPos = getPosStr(rowIndex + 1, colIndex);
+                if (!path.posSet.has(sPos)) {
+                    path.posSet.add(sPos);
+                    if (pos === path.startPos) {
+                        path.startPos = sPos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = sPos;
+                    }
+                    const sPath = PATH_MAP.get(sPos);
+                    if (sPath) {
+                        mergePaths(rowIndex + 1, colIndex, sPath, path);
+                        path = sPath;
+                    } else {
+                        PATH_MAP.set(sPos, path);
+                    }
+                }
+            }
+            if (CONNECTS_LEFT.has(boardChar)) {
+                const wPos = getPosStr(rowIndex, colIndex - 1);
+                if (!path.posSet.has(wPos)) {
+                    path.posSet.add(wPos);
+                    if (pos === path.startPos) {
+                        path.startPos = wPos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = wPos;
+                    }
+                    const wPath = PATH_MAP.get(wPos);
+                    if (wPath) {
+                        mergePaths(rowIndex, colIndex - 1, wPath, path);
+                        path = wPath;
+                    } else {
+                        PATH_MAP.set(wPos, path);
+                    }
+                }
+            }
+            if (CONNECTS_RIGHT.has(boardChar)) {
+                const ePos = getPosStr(rowIndex, colIndex + 1);
+                if (!path.posSet.has(ePos)) {
+                    path.posSet.add(ePos);
+                    if (pos === path.startPos) {
+                        path.startPos = ePos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = ePos;
+                    }
+                    const ePath = PATH_MAP.get(ePos);
+                    if (ePath) {
+                        mergePaths(rowIndex, colIndex + 1, ePath, path);
+                        path = ePath;
+                    } else {
+                        PATH_MAP.set(ePos, path);
+                    }
+                }
+            }
+        }
+    }
+}
+
+const debugSet = null; QUANTUM_BOARD[0][0];
+
+let iterationAllowance = 100000;
+let doNotClosePaths = true;
 while (positionQueue.length > 0) {
     if (iterationAllowance-- <= 0) {
         debugger;
@@ -286,15 +417,195 @@ while (positionQueue.length > 0) {
             }
         }
 
+        const pos = getPosStr(rowIndex, colIndex);
+        const nPos = getPosStr(rowIndex - 1, colIndex);
+        const sPos = getPosStr(rowIndex + 1, colIndex);
+        const wPos = getPosStr(rowIndex, colIndex - 1);
+        const ePos = getPosStr(rowIndex, colIndex + 1);
+
+        let path = PATH_MAP.get(pos);
+        const nPath = PATH_MAP.get(nPos);
+        const sPath = PATH_MAP.get(sPos);
+        const wPath = PATH_MAP.get(wPos);
+        const ePath = PATH_MAP.get(ePos);
+
+        // If this can connect in a direction but doing so would close this path on itself, this cannot connect in that direction.
+        //  (This is ignored once a complete path has been constructed.)
+        if (doNotClosePaths && path && (pos === path.startPos || pos === path.endPos)) {
+            if (path.posSet.size !== 2) {
+                // For a while, had the logic on these slightly wrong. They were checking for same-path neighbors,
+                //  but ANY same-path neighbor, not just the other end. They also disregarded cases of paths with only 2 elements,
+                //  in which the elements MUST connect.
+                if ((nPos === path.startPos || nPos === path.endPos) && CONNECTS_UP.difference(possibilities).size !== CONNECTS_UP.size) {
+                    for (const impossibility of CONNECTS_UP) {
+                        possibilities.delete(impossibility);
+                    }
+                }
+                if ((sPos === path.startPos || sPos === path.endPos) && CONNECTS_DOWN.difference(possibilities).size !== CONNECTS_DOWN.size) {
+                    for (const impossibility of CONNECTS_DOWN) {
+                        possibilities.delete(impossibility);
+                    }
+                }
+                if ((wPos === path.startPos || wPos === path.endPos) && CONNECTS_LEFT.difference(possibilities).size !== CONNECTS_LEFT.size) {
+                    for (const impossibility of CONNECTS_LEFT) {
+                        possibilities.delete(impossibility);
+                    }
+                }
+                if ((ePos === path.startPos || ePos === path.endPos) && CONNECTS_RIGHT.difference(possibilities).size !== CONNECTS_RIGHT.size) {
+                    for (const impossibility of CONNECTS_RIGHT) {
+                        possibilities.delete(impossibility);
+                    }
+                }
+            } else {
+                // ...But if this path only has 2 elements (its ends), then those must connect together.
+                if ((nPos === path.startPos || nPos === path.endPos)) {
+                    for (const impossibility of possibilities.difference(CONNECTS_UP)) {
+                        possibilities.delete(impossibility);
+                    }
+                    for (const impossibility of nCharSet.difference(CONNECTS_DOWN)) {
+                        nCharSet.delete(impossibility);
+                    }
+                }
+                if ((sPos === path.startPos || sPos === path.endPos)) {
+                    for (const impossibility of possibilities.difference(CONNECTS_DOWN)) {
+                        possibilities.delete(impossibility);
+                    }
+                    for (const impossibility of sCharSet.difference(CONNECTS_UP)) {
+                        sCharSet.delete(impossibility);
+                    }
+                }
+                if ((wPos === path.startPos || wPos === path.endPos)) {
+                    for (const impossibility of possibilities.difference(CONNECTS_LEFT)) {
+                        possibilities.delete(impossibility);
+                    }
+                    for (const impossibility of wCharSet.difference(CONNECTS_RIGHT)) {
+                        wCharSet.delete(impossibility);
+                    }
+                }
+                if ((ePos === path.startPos || ePos === path.endPos)) {
+                    for (const impossibility of possibilities.difference(CONNECTS_RIGHT)) {
+                        possibilities.delete(impossibility);
+                    }
+                    for (const impossibility of eCharSet.difference(CONNECTS_LEFT)) {
+                        eCharSet.delete(impossibility);
+                    }
+                }
+            }
+        }
+
         if (possibilities.size <= 1) {
             let char = "#";
             for (const possibility of possibilities) {
                 char = possibility;
             }
             if (char === "#") {
-                console.error(`Possible error: Filling in "#" for position (${rowIndex},${colIndex})!`);
+                if (PATH_SET.size === 1) {
+                    const [startRowStr, startColStr] = [...PATH_SET][0].startPos.split(",");
+                    const [endRowStr, endColStr] = [...PATH_SET][0].endPos.split(",");
+                    positionQueue.push([parseInt(startRowStr), parseInt(startColStr)]);
+                    positionQueue.push([parseInt(endRowStr), parseInt(endColStr)]);
+                    doNotClosePaths = false;
+                    for (const [rowIndex, colIndex] of positionQueue) {
+                        const char = BOARD[rowIndex]?.[colIndex];
+                        if (char === ".") {
+                            const possibilities = QUANTUM_BOARD[rowIndex][colIndex];
+                            possibilities.add("|");
+                            possibilities.add("-");
+                            possibilities.add("F");
+                            possibilities.add("7");
+                            possibilities.add("L");
+                            possibilities.add("J");
+                        }
+                    }
+                    continue;
+                } else {
+                    console.error(`Possible error: Would fill in "#" for position (${rowIndex},${colIndex})! (This should only happen when a complete path has been formed.)`);
+                    continue;
+                }
+            } else {
+                boardRow[colIndex] = char;
+
+                // I neglected to extend the current path based on the new character, so some paths weren't getting merged. :/
+                if ((pos === path.startPos || pos === path.endPos) && CONNECTS_UP.has(char) && !path.posSet.has(nPos)) {
+                    path.posSet.add(nPos);
+                    if (pos === path.startPos) {
+                        path.startPos = nPos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = nPos;
+                    }
+                }
+                if ((pos === path.startPos || pos === path.endPos) && CONNECTS_DOWN.has(char) && !path.posSet.has(sPos)) {
+                    path.posSet.add(sPos);
+                    if (pos === path.startPos) {
+                        path.startPos = sPos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = sPos;
+                    }
+                }
+                if ((pos === path.startPos || pos === path.endPos) && CONNECTS_LEFT.has(char) && !path.posSet.has(wPos)) {
+                    path.posSet.add(wPos);
+                    if (pos === path.startPos) {
+                        path.startPos = wPos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = wPos;
+                    }
+                }
+                if ((pos === path.startPos || pos === path.endPos) && CONNECTS_RIGHT.has(char) && !path.posSet.has(ePos)) {
+                    path.posSet.add(ePos);
+                    if (pos === path.startPos) {
+                        path.startPos = ePos;
+                    } else if (pos === path.endPos) {
+                        path.endPos = ePos;
+                    }
+                }
             }
-            boardRow[colIndex] = char;
+
+            // I neglected to queue the end of a path merge, so results from merges weren't always being used...
+            function queuePathEnd() {
+                const otherPos = pos === path.startPos ? path.endPos : path.startPos;
+                const [rowStr, colStr] = otherPos.split(",");
+                positionQueue.push([parseInt(rowStr), parseInt(colStr)]);
+            }
+            if (CONNECTS_UP.has(char) && nPath && path !== nPath) {
+                if (pos === path.startPos) {
+                    path.startPos = nPos;
+                } else if (pos === path.endPos) {
+                    path.endPos = nPos;
+                }
+                mergePaths(rowIndex - 1, colIndex, nPath, path);
+                path = nPath;
+                queuePathEnd();
+            }
+            if (CONNECTS_DOWN.has(char) && sPath && path !== sPath) {
+                if (pos === path.startPos) {
+                    path.startPos = sPos;
+                } else if (pos === path.endPos) {
+                    path.endPos = sPos;
+                }
+                mergePaths(rowIndex + 1, colIndex, sPath, path);
+                path = sPath;
+                queuePathEnd();
+            }
+            if (CONNECTS_LEFT.has(char) && wPath && path !== wPath) {
+                if (pos === path.startPos) {
+                    path.startPos = wPos;
+                } else if (pos === path.endPos) {
+                    path.endPos = wPos;
+                }
+                mergePaths(rowIndex, colIndex - 1, wPath, path);
+                path = wPath;
+                queuePathEnd();
+            }
+            if (CONNECTS_RIGHT.has(char) && ePath && path !== ePath) {
+                if (pos === path.startPos) {
+                    path.startPos = ePos;
+                } else if (pos === path.endPos) {
+                    path.endPos = ePos;
+                }
+                mergePaths(rowIndex, colIndex + 1, ePath, path);
+                path = ePath;
+                queuePathEnd();
+            }
 
             positionQueue.push([rowIndex - 1, colIndex]);
             positionQueue.push([rowIndex + 1, colIndex]);
@@ -304,7 +615,7 @@ while (positionQueue.length > 0) {
             if (nCharSet.size !== nCharSetSize) positionQueue.push([rowIndex - 1, colIndex]);
             if (sCharSet.size !== sCharSetSize) positionQueue.push([rowIndex + 1, colIndex]);
             if (wCharSet.size !== wCharSetSize) positionQueue.push([rowIndex, colIndex - 1]);
-            if (eCharSet.size !== eCharSetSize) positionQueue.push([rowIndex, colIndex - 1]);
+            if (eCharSet.size !== eCharSetSize) positionQueue.push([rowIndex, colIndex + 1]); // I had a typo here for a while, subtracting 1 instead of adding 1. ;_;
         }
     }
 }
@@ -323,4 +634,28 @@ for (let rowIndex = 0; rowIndex < BOARD.length; rowIndex++) {
 }
 console.log("Part 2 answer:", totalCost);
 
-console.log(BOARD);
+// console.log(BOARD);
+
+
+
+// (Debug)
+if (false) {
+    const pathEnds = [];
+    for (const path of PATH_SET) {
+        pathEnds.push(`${path.startPos} <-> ${path.endPos}`);
+        pathEnds.push(`${path.endPos} <-> ${path.startPos}`);
+    }
+    pathEnds.sort((a, b) => parseInt(a) - parseInt(b));
+    for (const pathEnd of pathEnds) {
+        console.log(pathEnd);
+    }
+
+    let boardStr = "";
+    for (const row of BOARD) {
+        for (const char of row) {
+            boardStr += char;
+        }
+        boardStr += "\n";
+    }
+    console.log(boardStr.trim());
+}
