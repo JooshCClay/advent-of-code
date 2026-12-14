@@ -1,5 +1,5 @@
-# AoC 2026
-Solutions and writeups for [Advent of Code 2026](https://adventofcode.com/2026)!
+# Advent of Code
+Solutions and writeups for [Advent of Code](https://adventofcode.com/)!
 
 Inspired by [Joshua Chen's public solutions and writeups archive](https://joshcena.com/notes/aoc/), which is where I first heard of Advent of Code.
 
